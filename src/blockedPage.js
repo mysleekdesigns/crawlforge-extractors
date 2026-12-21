@@ -32,6 +32,16 @@ const CHALLENGES = [
     evidence: 'the validateCaptcha form'
   },
   {
+    // Amazon's other wall: HTTP 503 and "Sorry! Something went wrong!", a
+    // dog picture and no text, every link and the search form tagged
+    // ref=cs_503_ (amazon.com search on camoufox, 2026-12-21). The title is
+    // generic, so only the tags on a short page name it; a long page may
+    // link a cs_503 URL.
+    vendor: 'amazon',
+    markers: /ref=cs_503_/,
+    evidence: 'the cs_503 links of Amazon\'s "Something went wrong" page'
+  },
+  {
     vendor: 'datadome',
     markers: /captcha-delivery\.com\/captcha|geo\.captcha-delivery\.com|dd\.captcha/i,
     evidence: 'a DataDome captcha frame'

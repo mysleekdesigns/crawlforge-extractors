@@ -99,6 +99,24 @@ describe('detectChallengePage — one fixture per vendor, all served with HTTP 2
     assert.equal(detectChallengePage({ title: 'Home', html, text: PROSE }), null);
   });
 
+  test('Amazon\'s 503 "Something went wrong" page is an amazon block, named by its cs_503 links', () => {
+    const scraped = page('amazon-503', 'https://www.amazon.com/s?k=usb+c+cable');
+    assert.equal(scraped.title, 'Sorry! Something went wrong!');
+    assert.equal(scraped.text, '', 'the page is images and a search box, no text');
+    const hit = detectChallengePage(scraped);
+    assert.equal(hit?.vendor, 'amazon');
+    assert.match(hit.evidence, /cs_503 links of Amazon's "Something went wrong" page on a 0-character page/);
+  });
+
+  test('a long Amazon page that links a cs_503 URL is not a block', () => {
+    const html = '<a href="/ref=cs_503_link">Help</a><article>' + PROSE + '</article>';
+    assert.equal(detectChallengePage({ title: 'Amazon.com: USB C Cable', html, text: PROSE }), null);
+  });
+
+  test('the title "Sorry! Something went wrong!" alone names no vendor', () => {
+    assert.equal(detectChallengePage({ title: 'Sorry! Something went wrong!', html: '<p>Try again.</p>', text: 'Try again.' }), null);
+  });
+
   test('an ordinary page is null', () => {
     assert.equal(detectChallengePage({ title: 'Web form', html: '<h1>Web form</h1>', text: 'Web form Text input' }), null);
   });
@@ -122,6 +140,28 @@ describe('documentVerdict', () => {
       assert.equal(v.success, false, vendor);
       assert.equal(v.blocked?.vendor, vendor);
     }
+  });
+
+  test("amazon.com's HTTP 503 page is blocked by amazon, not called a server failure", () => {
+    const v = documentVerdict({ ...page('amazon-503', 'https://www.amazon.com/s?k=usb+c+cable'), status: 503 });
+    assert.equal(v.success, false);
+    assert.equal(v.status, 503);
+    assert.equal(v.blocked?.vendor, 'amazon');
+    assert.match(v.error, /^amazon served a challenge page instead of the content/);
+    assert.doesNotMatch(v.error, /Retry later/);
+  });
+
+  test('a generic 503 keeps the retry-later text', () => {
+    const v = documentVerdict({
+      url: 'https://example.com/',
+      status: 503,
+      title: 'Service Unavailable',
+      text: 'The server is temporarily unable to service your request.',
+      html: '<title>Service Unavailable</title><p>The server is temporarily unable to service your request.</p>'
+    });
+    assert.equal(v.success, false);
+    assert.equal(v.blocked, undefined);
+    assert.match(v.error, /^HTTP 503: .* Retry later; the server, not the page, failed\.$/);
   });
 
   test("walmart's HTTP 444 F5 page is blocked by f5 and keeps its status", () => {
