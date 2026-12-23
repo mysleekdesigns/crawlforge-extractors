@@ -134,6 +134,12 @@ export function detectChallengePage({ title = '', html = '', text = '' } = {}) {
 const ERROR_TITLE = /^(?:(?:\d{3}\s*[-–—|:]\s*)?(?:error(?: page)?|access denied|forbidden|(?:page )?not found|service unavailable|internal server error|bad gateway|something went wrong|oops!?[^\n]{0,60}))$/i;
 export const SOFT_ERROR_MAX_CHARS = 1500;
 
+/** The 4xx statuses a standard defines (the IANA registry, and 418). */
+const STANDARD_4XX = new Set([
+  400, 401, 402, 403, 404, 405, 406, 407, 408, 409, 410, 411, 412, 413, 414, 415, 416, 417, 418,
+  421, 422, 423, 424, 425, 426, 428, 429, 431, 451
+]);
+
 // A client-rendered app that failed shows its own fallback in the body and
 // keeps the page's real title, so the title rule above never sees it:
 // quora.com served "Something went wrong. Wait a moment and try again." under
@@ -177,13 +183,19 @@ export function documentVerdict(scraped, { waitedMs = 0, allowEmpty = false, fet
   }
 
   if (status !== null && status >= 400) {
-    const why = status === 403
-      ? 'A 403 with no challenge vendor on the page is an IP-reputation or WAF block; the site will not serve this network.'
+    // A 4xx no standard defines (475, 444) is a firewall's own refusal.
+    const wall = status === 403 || (status < 500 && !STANDARD_4XX.has(status));
+    const why = wall
+      ? `A ${status} with no challenge vendor on the page is an IP-reputation or WAF block; the site will not serve this network.`
       : status === 404
         ? 'The site says the URL does not exist — check the path.'
-        : status === 429
-          ? 'The site is rate-limiting this network; wait before retrying.'
-          : 'Retry later; the server, not the page, failed.';
+        : status === 410
+          ? 'The site says the page is gone for good; do not retry it.'
+          : status === 429
+            ? 'The site is rate-limiting this network; wait before retrying.'
+            : status < 500
+              ? 'The site refused this request; sending it again unchanged will not help.'
+              : 'Retry later; the server, not the page, failed.';
     return {
       success: false,
       status,
