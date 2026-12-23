@@ -164,6 +164,15 @@ describe('documentVerdict', () => {
     assert.match(v.error, /^HTTP 503: .* Retry later; the server, not the page, failed\.$/);
   });
 
+  test('a 4xx is never worded as a server failure to retry', () => {
+    const error = (status) =>
+      documentVerdict({ url: 'https://example.com/', status, title: 'Error', text: 'No.', html: '<title>Error</title>No.' }).error;
+    assert.match(error(475), /A 475 with no challenge vendor on the page is an IP-reputation or WAF block/);
+    assert.match(error(410), /gone for good; do not retry it/);
+    assert.match(error(401), /refused this request; sending it again unchanged will not help/);
+    for (const status of [400, 401, 403, 404, 410, 429, 444, 475]) assert.doesNotMatch(error(status), /the server, not the page, failed/);
+  });
+
   test("walmart's HTTP 444 F5 page is blocked by f5 and keeps its status", () => {
     const v = documentVerdict({ ...page('f5', 'https://www.walmart.com/ip/5689919121'), status: 444 }, { fetcher: 'a plain fetch' });
     assert.equal(v.success, false);
